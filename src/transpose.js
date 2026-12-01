@@ -13,9 +13,7 @@
 
 import { parseScore, children, child, textOf, makeElement, makeText, walk, findElements, assignParents } from './parse.js';
 import { serializeXml } from './xml.js';
-import { pcOf, midiOf, fromMidi, respell, keyAccidentals, pcOfFifths, fifthsOfPc, describeFifths } from './theory.js';
-
-const mod12 = (n) => ((n % 12) + 12) % 12;
+import { pcOf, midiOf, fromMidi, respell, keyAccidentals, pcOfFifths, fifthsOfPc, describeFifths, mod12 } from './theory.js';
 
 export function rekey(xmlString, options = {}) {
   const { toKey = null, fromKey = null, shift = null } = options;

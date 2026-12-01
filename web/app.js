@@ -86,7 +86,7 @@ async function loadFile(file) {
     results.style.display = 'none';
     svgOriginal.innerHTML = '';
     svgResult.innerHTML = '';
-    renderOsmd(svgOriginal, xml).catch((e) => previewUnavailable(svgOriginal, e));
+    renderOsmd(svgOriginal, xml, state.name).catch((e) => previewUnavailable(svgOriginal, e));
   } catch (e) {
     setStatus(`Could not read ${escapeHtml(file.name)}: ${escapeHtml(e.message)}`, true);
   }
@@ -136,7 +136,7 @@ goBtn.addEventListener('click', async () => {
 
     results.style.display = 'block';
     setStatus('Done — download when you are happy with it.', false, true);
-    renderOsmd(svgResult, outXml).catch((e) => previewUnavailable(svgResult, e));
+    renderOsmd(svgResult, outXml, state.name).catch((e) => previewUnavailable(svgResult, e));
   } catch (e) {
     setStatus(`Transposition failed: ${escapeHtml(e.message)}`, true);
   } finally {
@@ -203,17 +203,17 @@ function loadOSMD() {
   return osmdPromise;
 }
 
-async function renderOsmd(container, xml) {
+async function renderOsmd(container, xml, title) {
   const lib = await loadOSMD();
   container.innerHTML = '';
   const C = lib.OpenSheetMusicDisplay ?? lib.default?.OpenSheetMusicDisplay;
   if (!C) throw new Error('OpenSheetMusicDisplay class not found');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  container.appendChild(svg);
-  const osmd = new C(svg);
-  if (typeof osmd.loadXml === 'function') await osmd.loadXml(xml);
-  else await osmd.load(xml);
-  await osmd.draw();
+  // OSMD 1.6.0 API: the container is an HTML element (OSMD appends its own
+  // <svg>), load() takes the XML string, render() is synchronous.
+  // (draw() is the v2 API — it does not exist in 1.x.)
+  const osmd = new C(container);
+  await osmd.load(xml, title);
+  osmd.render();
 }
 
 function previewUnavailable(container, e) {

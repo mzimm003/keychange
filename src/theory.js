@@ -4,7 +4,7 @@
 export const STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const BASE_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-const mod12 = (n) => ((n % 12) + 12) % 12;
+export const mod12 = (n) => ((n % 12) + 12) % 12;
 
 export function pcOf(step, alter = 0) {
   const base = BASE_PC[step];
