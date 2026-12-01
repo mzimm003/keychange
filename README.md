@@ -1,0 +1,156 @@
+# rekey
+
+Re-key sheet music. Give it MusicXML in one key, get MusicXML in another —
+as a no-install web app with a visual preview, or as a CLI.
+
+- **In:** `.musicxml` and `.mxl` (MuseScore's default export)
+- **Out:** `.musicxml` / `.mxl` (mirrors the input) + side-by-side browser preview
+- **Zero dependencies.** No `npm install`, no build step. Node ≥ 18 for the
+  CLI; the web page is plain static files.
+- **Private by design.** The web app runs entirely in your browser — the file
+  never leaves your machine.
+
+## Quick start
+
+### Web app
+
+```sh
+node cli.js serve          # → http://localhost:8080
+# or: node cli.js serve 9000
+```
+
+Drop a `.musicxml` or `.mxl` file onto the page, pick a target key (or a
+semitone shift), click **Transpose**, check the side-by-side preview, and
+download the result.
+
+The score preview uses [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/),
+loaded from a CDN in your browser. If you're offline the preview shows a
+notice, but transposing and downloading still work.
+
+> The page uses ES modules, so it needs to be served over HTTP — `rekey serve`
+> does that, or any static file server (`python3 -m http.server` in the repo
+> root works too).
+
+### CLI
+
+```sh
+node cli.js examples/twinkle.musicxml --to "G major"
+# Input:     examples/twinkle.musicxml
+# Detected:  C major / A minor (no sharps or flats)
+# Target:    G major  (1 sharp)
+# Delta:     +7 semitones
+# Wrote:     examples/twinkle.rekeyed.musicxml
+```
+
+```sh
+node cli.js song.mxl --to "F major" -o song.fmaj.mxl   # .mxl in → .mxl out
+node cli.js song.musicxml --shift -5                   # raw semitone shift
+node cli.js song.musicxml --to "g minor" --from "C major"
+node cli.js --list-keys                                # all targetable keys
+```
+
+`--from` is only needed when the file has no key signature (rekey assumes C
+major in that case) or when you want to override the detected key.
+
+## How the transposition works
+
+Every note is treated as an actual pitch (a MIDI number) and shifted by one
+constant:
+
+```
+newMidi = oldMidi + delta
+```
+
+That's a **rigid pitch shift**: melody contour, octave placement, and
+intervals are preserved exactly. A monotonically rising line can never
+"suddenly drop" after re-keying — the shift is the same for every note.
+
+**Delta.** By default it's the raw signed difference between the target key's
+tonic and the original key's tonic, with no wrap-around:
+
+- C major → G major: `+7`
+- G major → C major: `−7` (down a fifth — *not* wrapped to `+5`)
+
+You can override it with an explicit semitone count (`--shift +7`), which also
+makes room for transposing-instrument offsets later.
+
+**Re-spelling.** After the shift, each note is re-spelled (note name +
+accidental) to fit the new key signature, using a fewest-accidentals cost
+function with conventional tie-breaks (e.g. in B♭ major, pitch class 3 is
+spelled E♭, not D♯; the original note's accidental direction breaks remaining
+ties). The key signature is rewritten to the target key, and `<accidental>`
+elements are emitted only where the note differs from the new signature.
+Re-spelling is cosmetic — it never changes a pitch.
+
+**Untouched:** rhythm, dynamics, lyrics, tempo, ties, tuplets, rests, and
+everything else in the file.
+
+**Mid-piece key changes** (modulations) are handled: every `<key>` element is
+shifted by the same delta, which is the musically correct default.
+
+## Getting MusicXML out of MuseScore
+
+1. **File → Export → MusicXML** (`.musicxml`), or
+2. **File → Save As → MuseScore File** (`.mscz`) — but rekey wants the XML:
+   use the MusicXML export.
+
+MuseScore's "MusicXML (compressed)" export produces `.mxl`, which rekey reads
+directly.
+
+## CLI reference
+
+```
+rekey INPUT --to "KEY" [--from "KEY"] [--shift N] [-o OUTPUT]
+rekey serve [PORT]
+rekey --list-keys
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--to KEY` | Target key: `G`, `g major`, `Bb`, `F#`, `g minor`, `G# min`, … |
+| `--from KEY` | Override the detected original key |
+| `--shift N` | Explicit semitone shift instead of `--to` (e.g. `+7`, `-2`) |
+| `-o, --out FILE` | Output file (default: input name with `.rekeyed` inserted) |
+| `-h, --help` | Usage |
+
+Key names accept `#`/`b` accidentals, optional `major`/`minor` (default
+major), and the Unicode ♯/♭. See `--list-keys` for the full table (28 keys,
+including enharmonic spellings like G♭/F♯ major).
+
+## Roadmap (not in v1)
+
+1. **PDF input** — the big one. A separate PDF→MusicXML subproject (evaluating
+   Audiveris, oemer, or commercial OCR). v1's pipeline is pure MusicXML in →
+   MusicXML out, so any converter plugs straight in.
+2. Key changes mid-piece with per-section target keys (v1 shifts every
+   signature by the same delta).
+3. Transposing instruments (B♭ trumpet, etc.) — `--shift` already covers the
+   pitch side.
+4. Chord symbol transposition.
+5. Direct PDF/PNG output.
+
+## Development
+
+```
+src/xml.js       minimal XML 1.0 parser/serializer (zero deps)
+src/theory.js    pitch classes, key signatures, re-spelling (pure)
+src/parse.js     tree helpers + score validation
+src/transpose.js rigid shift + re-spelling engine (rekey, detectKey)
+src/zip.js       minimal ZIP read (stored+deflate) / write (stored)
+src/file.js      .mxl ↔ XML layer (Node: node:zlib, browser: DecompressionStream)
+src/index.js     public API
+cli.js           CLI + static server (node:util, node:http)
+web/             static web app (OSMD from CDN, optional)
+test/            node:test suite (unit + contour + round-trip + .mxl)
+```
+
+The core (`src/`) is DOM-free and dependency-free: the same code runs in Node
+and in the browser. Tests:
+
+```sh
+node --test test/*.test.js
+```
+
+Including a **contour regression test** (a strictly ascending line stays
+strictly ascending for every shift −11…+11 and several target keys) and a
+**round-trip test** (C → G → C reproduces the original sounding pitches).

@@ -1,0 +1,31 @@
+{
+  "name": "rekey",
+  "version": "0.1.0",
+  "description": "Re-key sheet music: MusicXML in, transposed MusicXML out. Web app + CLI, zero dependencies.",
+  "type": "module",
+  "bin": {
+    "rekey": "./cli.js"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./theory": "./src/theory.js",
+    "./xml": "./src/xml.js",
+    "./zip": "./src/zip.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node cli.js serve"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "keywords": [
+    "musicxml",
+    "sheet-music",
+    "transpose",
+    "key",
+    "music"
+  ]
+}

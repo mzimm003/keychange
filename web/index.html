@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rekey — re-key your sheet music</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1e2128;
+    --panel-2: #262a33;
+    --text: #e8eaf0;
+    --muted: #9aa1af;
+    --accent: #5aa9ff;
+    --accent-2: #3d84c6;
+    --ok: #4cc38a;
+    --err: #ff6b6b;
+    --line: #333845;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    padding: 22px 28px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
+  header h1 .note { color: var(--accent); }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 22px 28px 60px; }
+
+  #drop {
+    border: 2px dashed var(--line);
+    border-radius: 12px;
+    padding: 42px 20px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--accent); background: rgba(90,169,255,.06); color: var(--text); }
+  #drop strong { color: var(--text); }
+  #drop .sub { font-size: 13px; margin-top: 6px; }
+
+  #fileinfo { display: none; margin-top: 18px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 15px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12.5px; color: var(--muted); }
+  select, input[type=number] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 14.5px;
+    min-width: 150px;
+  }
+  select:focus, input:focus, button:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    background: var(--accent);
+    color: #0b1220;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-2); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  button.secondary:hover { background: var(--line); }
+
+  #status { margin-top: 12px; font-size: 14px; min-height: 1.4em; }
+  #status.err { color: var(--err); }
+  #status.ok { color: var(--ok); }
+
+  #results { display: none; margin-top: 8px; }
+  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .scores { grid-template-columns: 1fr; } }
+  .score {
+    background: #fff;
+    border-radius: 10px;
+    padding: 10px;
+    overflow-x: auto;
+    min-height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .score svg { width: 100%; height: auto; display: block; }
+  .score .placeholder { color: #888; font-size: 13px; }
+  .score-label { font-size: 13px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; margin-bottom: 14px; }
+  .meta b { color: var(--text); }
+  .meta span { color: var(--muted); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .pill {
+    display: inline-block;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="note">&#9835;</span> rekey</h1>
+  <p>Re-key MusicXML sheet music in your browser. Nothing is uploaded — the file never leaves this machine.</p>
+</header>
+<main>
+  <div id="drop">
+    <div><strong>Drop a .musicxml or .mxl file here</strong></div>
+    <div class="sub">or click to choose a file &middot; MuseScore: File &rarr; Export &rarr; MusicXML</div>
+  </div>
+  <input type="file" id="file" accept=".musicxml,.mxl,.xml" hidden>
+
+  <div id="fileinfo">
+    <div class="card">
+      <h2>Source</h2>
+      <div class="meta" id="srcmeta"></div>
+    </div>
+    <div class="card">
+      <h2>Re-key to</h2>
+      <div class="row">
+        <div class="field">
+          <label for="toKey">Target key</label>
+          <select id="toKey"><option value="">Choose a key&hellip;</option></select>
+        </div>
+        <div class="field">
+          <label for="shift">…or shift by (semitones)</label>
+          <input type="number" id="shift" placeholder="e.g. 7 or -2" step="1">
+        </div>
+        <button id="go">Transpose</button>
+      </div>
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <div id="results">
+    <div class="card">
+      <div class="meta" id="resmeta"></div>
+      <div class="scores">
+        <div>
+          <p class="score-label">Original</p>
+          <div class="score" id="svgOriginal"></div>
+        </div>
+        <div>
+          <p class="score-label">Re-keyed</p>
+          <div class="score" id="svgResult"></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="download" class="secondary">Download result</button>
+        <button id="reset" class="secondary">Start over</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
