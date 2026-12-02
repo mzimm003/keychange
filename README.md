@@ -23,9 +23,15 @@ Drop a `.musicxml` or `.mxl` file onto the page, pick a target key (or a
 semitone shift), click **Transpose**, check the side-by-side preview, and
 download the result.
 
+Once the re-keyed preview has rendered you can also **Download PNG** or
+**Download PDF** (US Letter, one page per sheet, at 200 or 300 DPI) or
+**Print** the re-keyed score. The quality choice applies to both image
+exports, and the preview zoom also sets how the export paginates.
+
 The score preview uses [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/),
 loaded from a CDN in your browser. If you're offline the preview shows a
-notice, but transposing and downloading still work.
+notice, but transposing and downloading still work (the export buttons stay
+disabled until the preview can render).
 
 > The page uses ES modules, so it needs to be served over HTTP — `rekey serve`
 > does that, or any static file server (`python3 -m http.server` in the repo
@@ -159,7 +165,6 @@ including enharmonic spellings like G♭/F♯ major).
 3. Transposing instruments (B♭ trumpet, etc.) — `--shift` already covers the
    pitch side.
 4. Chord symbol transposition.
-5. Direct PDF/PNG output.
 
 ## Development
 
@@ -170,10 +175,11 @@ src/parse.js     tree helpers + score validation
 src/transpose.js rigid shift + re-spelling engine (rekey, detectKey)
 src/zip.js       minimal ZIP read (stored+deflate, data descriptors, CRC-verified) / write (stored)
 src/file.js      .mxl ↔ XML layer (Node: node:zlib, browser: DecompressionStream)
+src/pdf.js       minimal PDF 1.4 writer for JPEG pages (zero deps, DOM-free)
 src/index.js     public API
 cli.js           CLI + static server (node:util, node:http)
-web/             static web app (OSMD from CDN, optional)
-test/            node:test suite (unit + contour + round-trip + .mxl + zip)
+web/             static web app (OSMD from CDN, optional) + PNG/PDF export & print
+test/            node:test suite (unit + contour + round-trip + .mxl + zip + pdf)
 ```
 
 The core (`src/`) is DOM-free and dependency-free: the same code runs in Node

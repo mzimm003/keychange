@@ -16,3 +16,4 @@ export {
 export { parseXml, serializeXml } from './xml.js';
 export { readZip, writeZip } from './zip.js';
 export { extractXml, makeArchive, isZip } from './file.js';
+export { buildJpegPdf } from './pdf.js';

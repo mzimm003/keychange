@@ -73,7 +73,7 @@ the OSMD CDN).
    signature by the same delta, which is the musically correct default).
 3. Transposing instruments (B♭ trumpet, etc.).
 4. Chord symbol transposition.
-5. Direct PDF/PNG output.
+5. Direct PDF/PNG output. — **Done** (web app: PNG/PDF export at 200/300 DPI + print; `src/pdf.js`)
 
 ## Milestones
 
