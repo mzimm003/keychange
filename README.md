@@ -29,7 +29,8 @@ notice, but transposing and downloading still work.
 
 > The page uses ES modules, so it needs to be served over HTTP — `rekey serve`
 > does that, or any static file server (`python3 -m http.server` in the repo
-> root works too).
+> root works too). For a permanent URL you can open from anywhere (e.g. your
+> phone), see [Deploy to GitHub Pages](#deploy-to-github-pages).
 
 ### CLI
 
@@ -97,6 +98,37 @@ shifted by the same delta, which is the musically correct default.
 MuseScore's "MusicXML (compressed)" export produces `.mxl`, which rekey reads
 directly.
 
+## Deploy to GitHub Pages
+
+The web app is fully static, so any static host works — GitHub Pages is the
+easiest free option: no computer to keep running, reachable from anywhere
+(including your phone), and HTTPS out of the box.
+
+1. Push this repo to GitHub (it contains only code and the example files —
+   no music).
+2. On GitHub: **Settings → Pages → Build and deployment → Source: Deploy from
+   a branch**, branch `main`, folder `/ (root)`.
+3. Open `https://<you>.github.io/<repo>/` — the root page redirects to the
+   app in `web/`.
+
+Your music still never leaves the device: the only network traffic is the
+OpenSheetMusicDisplay CDN fetch for the preview (transposing and downloading
+work without it).
+
+## Using on your phone
+
+Open the hosted URL in your phone's browser and tap the drop zone to pick a
+file — no install needed.
+
+- **Android:** Chrome. **iPhone:** Safari (every iOS browser, including
+  "Chrome", runs on Safari's engine).
+- **`.musicxml`** works on every modern phone. **`.mxl`** (zipped) needs the
+  browser's `DecompressionStream` API — Safari 16.2+ (iOS 16.2+) or any
+  modern Chrome/Firefox. On older Safari the page tells you to export
+  `.musicxml` instead.
+- For an app-like shortcut: **Add to Home Screen** (Android Chrome: menu →
+  Add to home screen; iPhone Safari: Share → Add to Home Screen).
+
 ## CLI reference
 
 ```
@@ -136,12 +168,12 @@ src/xml.js       minimal XML 1.0 parser/serializer (zero deps)
 src/theory.js    pitch classes, key signatures, re-spelling (pure)
 src/parse.js     tree helpers + score validation
 src/transpose.js rigid shift + re-spelling engine (rekey, detectKey)
-src/zip.js       minimal ZIP read (stored+deflate) / write (stored)
+src/zip.js       minimal ZIP read (stored+deflate, data descriptors, CRC-verified) / write (stored)
 src/file.js      .mxl ↔ XML layer (Node: node:zlib, browser: DecompressionStream)
 src/index.js     public API
 cli.js           CLI + static server (node:util, node:http)
 web/             static web app (OSMD from CDN, optional)
-test/            node:test suite (unit + contour + round-trip + .mxl)
+test/            node:test suite (unit + contour + round-trip + .mxl + zip)
 ```
 
 The core (`src/`) is DOM-free and dependency-free: the same code runs in Node

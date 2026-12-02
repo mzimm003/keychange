@@ -1,8 +1,11 @@
 // Minimal ZIP reader/writer for .mxl (zipped MusicXML) files.
 //
 // Reading: supports stored (0) and deflate (8) entries, scanning local file
-// headers sequentially. Writing: entries are stored uncompressed, which is
-// a valid zip that every MusicXML reader accepts.
+// headers sequentially, including entries written with data descriptors
+// (bit 3 of the general-purpose flags — the CRC and sizes live in a block
+// after the data instead of the local header; many real-world .mxl files
+// use this). Entry data is CRC-verified. Writing: entries are stored
+// uncompressed, which is a valid zip that every MusicXML reader accepts.
 //
 // Inflate backend: node:zlib under Node, DecompressionStream in browsers.
 
@@ -27,12 +30,69 @@ async function inflateRaw(data, expectedSize) {
     const zlib = await import('node:zlib');
     return new Uint8Array(zlib.inflateRawSync(Buffer.from(data)));
   }
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error(
+      'This browser cannot open .mxl (zipped) files: it lacks the ' +
+        'DecompressionStream API (needs Safari 16.2+ / iOS 16.2+, or any ' +
+        'modern Chrome/Firefox). Export the score as .musicxml (unzipped) instead.'
+    );
+  }
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   const out = new Uint8Array(await new Response(stream).arrayBuffer());
   if (expectedSize !== undefined && out.length !== expectedSize) {
     throw new Error('Zip entry size mismatch after inflate');
   }
   return out;
+}
+
+// Locate a data descriptor (bit 3 set: the local header's CRC/size fields are
+// zero and the real values follow the entry data). Two variants exist in the
+// wild: with the 0x08074b50 signature (Java, Info-ZIP) and without (some
+// streaming writers). Both are found by scanning for the next structure and
+// requiring the descriptor's compressed-size field to exactly match the
+// distance from the data start — random deflate bytes will not pass.
+// Returns { crc, csize, usize, descLen }; descLen is the descriptor's byte
+// length (12, or 16 with the signature prefix).
+function findDataDescriptor(bytes, dv, dataStart) {
+  // Variant 1: descriptor prefixed with its signature.
+  for (let s = dataStart; s + 16 <= bytes.length; s++) {
+    if (
+      bytes[s] === 0x50 && bytes[s + 1] === 0x4b &&
+      bytes[s + 2] === 0x07 && bytes[s + 3] === 0x08
+    ) {
+      const csize = dv.getUint32(s + 8, true);
+      if (csize === s - dataStart) {
+        return {
+          crc: dv.getUint32(s + 4, true),
+          csize,
+          usize: dv.getUint32(s + 12, true),
+          descLen: 16,
+        };
+      }
+    }
+  }
+  // Variant 2: no signature — the descriptor's 12 bytes sit directly before
+  // the next structure (local header, central directory, or end of archive).
+  for (let p = dataStart + 12; p + 4 <= bytes.length; p++) {
+    if (bytes[p] !== 0x50 || bytes[p + 1] !== 0x4b) continue;
+    const b2 = bytes[p + 2];
+    const b3 = bytes[p + 3];
+    const isNext =
+      (b2 === 0x03 && b3 === 0x04) || // local file header
+      (b2 === 0x01 && b3 === 0x02) || // central directory file header
+      (b2 === 0x05 && b3 === 0x06);   // end of central directory
+    if (!isNext) continue;
+    const csize = dv.getUint32(p - 8, true);
+    if (csize === p - 12 - dataStart) {
+      return {
+        crc: dv.getUint32(p - 12, true),
+        csize,
+        usize: dv.getUint32(p - 4, true),
+        descLen: 12,
+      };
+    }
+  }
+  throw new Error('Corrupt zip: could not locate the data descriptor');
 }
 
 export async function readZip(buf) {
@@ -46,13 +106,25 @@ export async function readZip(buf) {
     if (sig !== 0x04034b50) throw new Error(`Corrupt zip: bad signature at offset ${off}`);
     const flags = dv.getUint16(off + 6, true);
     const method = dv.getUint16(off + 8, true);
-    const csize = dv.getUint32(off + 18, true);
-    const usize = dv.getUint32(off + 22, true);
     const fnlen = dv.getUint16(off + 26, true);
     const exlen = dv.getUint16(off + 28, true);
     const name = new TextDecoder().decode(bytes.subarray(off + 30, off + 30 + fnlen));
     const dataStart = off + 30 + fnlen + exlen;
-    if (flags & 0x08) throw new Error('Zip entries with data descriptors are not supported');
+    let crc, csize, usize, next;
+    if (flags & 0x08) {
+      // Data descriptor: the local header's CRC/size fields are zero and the
+      // real values follow the data.
+      const dd = findDataDescriptor(bytes, dv, dataStart);
+      crc = dd.crc;
+      csize = dd.csize;
+      usize = dd.usize;
+      next = dataStart + csize + dd.descLen;
+    } else {
+      crc = dv.getUint32(off + 14, true);
+      csize = dv.getUint32(off + 18, true);
+      usize = dv.getUint32(off + 22, true);
+      next = dataStart + csize;
+    }
     if (dataStart + csize > bytes.length) throw new Error('Corrupt zip: truncated entry data');
     let data;
     if (method === 0) {
@@ -62,8 +134,9 @@ export async function readZip(buf) {
     } else {
       throw new Error(`Unsupported zip compression method: ${method}`);
     }
+    if (crc32(data) !== crc) throw new Error(`Corrupt zip: CRC mismatch for ${name}`);
     entries[name] = data;
-    off = dataStart + csize;
+    off = next;
   }
   if (Object.keys(entries).length === 0) throw new Error('Not a zip archive');
   return entries;
