@@ -26,7 +26,8 @@ download the result.
 Once the re-keyed preview has rendered you can also **Download PNG** or
 **Download PDF** (US Letter, one page per sheet, at 200 or 300 DPI) or
 **Print** the re-keyed score. The quality choice applies to both image
-exports, and the preview zoom also sets how the export paginates.
+exports. The export scale sets how large the music is drawn on the page
+(and how it paginates); the preview zoom is on-screen only.
 
 The score preview uses [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/),
 loaded from a CDN in your browser. If you're offline the preview shows a

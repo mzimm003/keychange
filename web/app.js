@@ -24,6 +24,7 @@ const svgResult = $('svgResult');
 const downloadBtn = $('download');
 const resetBtn = $('reset');
 const zoomSel = $('zoom');
+const scaleSel = $('scale');
 const qualitySel = $('quality');
 const pngBtn = $('png');
 const pdfBtn = $('pdf');
@@ -306,10 +307,12 @@ async function renderForExport(xml, title) {
   if (!C) throw new Error('OpenSheetMusicDisplay class not found');
   const container = makeExportContainer();
   // Letter_P paginates into Letter pages; the 1275px container width drives
-  // the page size (Letter @ 150 DPI), zoom drives how much fits per page.
+  // the page size (Letter @ 150 DPI). The export Scale select drives how
+  // large the music is drawn (and thus how it paginates); the preview zoom
+  // is on-screen only and no longer affects the export.
   const osmd = new C(container, { pageFormat: 'Letter_P', autoResize: false });
   await osmd.load(xml, title);
-  osmd.zoom = Number(zoomSel.value) || 0.5; // load() resets zoom; it drives pagination
+  osmd.zoom = Number(scaleSel.value) / 100 || 1; // load() resets zoom; set after load
   osmd.render();
   const svgs = Array.from(container.querySelectorAll('svg'));
   if (svgs.length === 0) throw new Error('no pages rendered for export');
