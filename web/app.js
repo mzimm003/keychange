@@ -23,6 +23,7 @@ const svgOriginal = $('svgOriginal');
 const svgResult = $('svgResult');
 const downloadBtn = $('download');
 const resetBtn = $('reset');
+const zoomSel = $('zoom');
 
 // Current loaded file state.
 let state = {
@@ -83,9 +84,14 @@ async function loadFile(file) {
       (wasMxl ? '<span class="pill">.mxl (zipped)</span>' : '');
 
     fileInfo.style.display = 'block';
-    results.style.display = 'none';
+    // Show the previews as soon as the file loads: the original must render
+    // into a visible container (a hidden one has offsetWidth 0, which breaks
+    // OSMD's layout), and the re-keyed panel waits with a placeholder.
+    results.style.display = 'block';
+    results.classList.add('pending');
+    resMeta.innerHTML = '';
     svgOriginal.innerHTML = '';
-    svgResult.innerHTML = '';
+    resultPlaceholder();
     renderOsmd(svgOriginal, xml, state.name).catch((e) => previewUnavailable(svgOriginal, e));
   } catch (e) {
     setStatus(`Could not read ${escapeHtml(file.name)}: ${escapeHtml(e.message)}`, true);
@@ -134,7 +140,7 @@ goBtn.addEventListener('click', async () => {
       `<span>To <b>${escapeHtml(targetName)}</b></span>` +
       `<span>Delta <b>${delta > 0 ? '+' : ''}${delta} st</b></span>`;
 
-    results.style.display = 'block';
+    results.classList.remove('pending');
     setStatus('Done — download when you are happy with it.', false, true);
     renderOsmd(svgResult, outXml, state.name).catch((e) => previewUnavailable(svgResult, e));
   } catch (e) {
@@ -166,11 +172,17 @@ resetBtn.addEventListener('click', () => {
   fileInput.value = '';
   fileInfo.style.display = 'none';
   results.style.display = 'none';
+  results.classList.remove('pending');
   svgOriginal.innerHTML = '';
   svgResult.innerHTML = '';
   toKeySel.value = '';
   shiftInput.value = '';
   setStatus('');
+});
+
+zoomSel.addEventListener('change', () => {
+  if (state.xml) renderOsmd(svgOriginal, state.xml, state.name).catch((e) => previewUnavailable(svgOriginal, e));
+  if (state.outXml) renderOsmd(svgResult, state.outXml, state.name).catch((e) => previewUnavailable(svgResult, e));
 });
 
 function setStatus(msg, isErr = false, isOk = false) {
@@ -203,8 +215,14 @@ function loadOSMD() {
   return osmdPromise;
 }
 
+// Guards against a stale render (e.g. a quick zoom change) appending a second
+// <svg> to a container that a newer render already owns.
+const renderSeq = new Map();
+
 async function renderOsmd(container, xml, title) {
   const lib = await loadOSMD();
+  const seq = (renderSeq.get(container) ?? 0) + 1;
+  renderSeq.set(container, seq);
   container.innerHTML = '';
   const C = lib.OpenSheetMusicDisplay ?? lib.default?.OpenSheetMusicDisplay;
   if (!C) throw new Error('OpenSheetMusicDisplay class not found');
@@ -213,7 +231,17 @@ async function renderOsmd(container, xml, title) {
   // (draw() is the v2 API — it does not exist in 1.x.)
   const osmd = new C(container);
   await osmd.load(xml, title);
+  if (renderSeq.get(container) !== seq) return; // superseded — a newer render owns the container
+  osmd.zoom = Number(zoomSel.value) || 0.5; // load() resets zoom to 1.0, so set it after load; render() reads it
   osmd.render();
+}
+
+function resultPlaceholder() {
+  svgResult.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'placeholder';
+  div.textContent = 'Transpose to see the re-keyed score here.';
+  svgResult.appendChild(div);
 }
 
 function previewUnavailable(container, e) {
